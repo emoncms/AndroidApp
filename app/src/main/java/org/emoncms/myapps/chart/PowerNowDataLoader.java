@@ -14,6 +14,8 @@ import org.emoncms.myapps.myelectric.MyElectricSettings;
 import org.json.JSONArray;
 import org.json.JSONException;
 
+import java.util.Locale;
+
 /**
  * Loads current value for each feed
  */
@@ -36,7 +38,7 @@ public class PowerNowDataLoader implements Runnable {
 
         int wattFeedId = myElectricDataManager.getSettings().getPowerFeedId();
         int kWhFeedId = myElectricDataManager.getSettings().getUseFeedId();
-        String url = String.format(context.getResources().getConfiguration().locale, FEED_URL, myElectricDataManager.getEmonCmsUrl() , myElectricDataManager.getEmoncmsApikey(), wattFeedId, kWhFeedId);
+        String url = String.format(Locale.US, FEED_URL, myElectricDataManager.getEmonCmsUrl(), myElectricDataManager.getEmoncmsApikey(), wattFeedId, kWhFeedId);
         Log.i("EMONCMS:URL", "mGetPowerRunner:" + url);
         JsonArrayRequest jsArrayRequest = new JsonArrayRequest
                 (url, new Response.Listener<JSONArray>() {

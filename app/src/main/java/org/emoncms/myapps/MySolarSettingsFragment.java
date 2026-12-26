@@ -1,77 +1,84 @@
 package org.emoncms.myapps;
 
-
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
-import android.preference.MultiSelectListPreference;
-import android.preference.PreferenceFragment;
-import android.preference.PreferenceManager;
-import android.support.v7.app.ActionBar;
-import android.support.v7.app.AlertDialog;
-import android.support.v7.app.AppCompatActivity;
+import android.os.Looper;
+import android.view.View;
 
-import com.android.volley.Response;
-import com.android.volley.VolleyError;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.ActionBar;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.preference.MultiSelectListPreference;
+import androidx.preference.PreferenceFragmentCompat;
+import androidx.preference.PreferenceManager;
+
 import com.android.volley.toolbox.JsonArrayRequest;
 
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-public class MySolarSettingsFragment extends PreferenceFragment implements SharedPreferences.OnSharedPreferenceChangeListener
-{
+public class MySolarSettingsFragment extends PreferenceFragmentCompat
+        implements SharedPreferences.OnSharedPreferenceChangeListener {
     static final String TAG = "MSSETTINGSFRAGMENT";
 
     private String emoncmsProtocol;
     private String emoncmsURL;
     private String emoncmsAPIKEY;
     MultiSelectListPreference powerFeedPreference;
-    //ListPreference kWhFeedPreference;
-    Handler mHandler = new Handler();
+    final Handler mHandler = new Handler(Looper.getMainLooper());
     SharedPreferences sp;
 
     @Override
-    public void onCreate(Bundle savedInstanceState)
-    {
-        super.onCreate(savedInstanceState);
-
+    public void onCreatePreferences(@Nullable Bundle savedInstanceState, @Nullable String rootKey) {
         // Load the preferences from an XML resource
-        addPreferencesFromResource(R.xml.ms_preferences);
+        setPreferencesFromResource(R.xml.ms_preferences, rootKey);
 
-        sp = PreferenceManager.getDefaultSharedPreferences(getActivity().getBaseContext());
+        sp = PreferenceManager.getDefaultSharedPreferences(requireContext());
         loadValues();
-        powerFeedPreference = (MultiSelectListPreference) this.findPreference("mysolar_power_feeds");
-        //kWhFeedPreference = (ListPreference) this.findPreference("mysolar_kwh_feed");
+        powerFeedPreference = findPreference("mysolar_power_feeds");
         updateFeedList();
     }
 
     @Override
-    public void onActivityCreated(Bundle savesInstanceState) {
-        super.onActivityCreated(savesInstanceState);
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
 
-        ActionBar actionBar = ((AppCompatActivity) getActivity()).getSupportActionBar();
-        if (actionBar != null) actionBar.setTitle(R.string.ms_settings_title);
+        ActionBar actionBar = ((AppCompatActivity) requireActivity()).getSupportActionBar();
+        if (actionBar != null) {
+            actionBar.setTitle(R.string.ms_settings_title);
+        }
     }
 
     @Override
     public void onResume() {
         super.onResume();
         // Set up a listener whenever a key changes
-        getPreferenceScreen().getSharedPreferences().registerOnSharedPreferenceChangeListener(this);
+        SharedPreferences prefs = getPreferenceScreen().getSharedPreferences();
+        if (prefs != null) {
+            prefs.registerOnSharedPreferenceChangeListener(this);
+        }
     }
 
     @Override
     public void onPause() {
         super.onPause();
         // Set up a listener whenever a key changes
-        getPreferenceScreen().getSharedPreferences().unregisterOnSharedPreferenceChangeListener(this);
+        SharedPreferences prefs = getPreferenceScreen().getSharedPreferences();
+        if (prefs != null) {
+            prefs.unregisterOnSharedPreferenceChangeListener(this);
+        }
+        if (getContext() != null) {
+            HTTPClient.getInstance(getContext()).cancellAll(TAG);
+        }
+        mHandler.removeCallbacksAndMessages(null);
     }
 
     @Override
-    public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
-        if (key.equals("emoncms_url") || key.equals("emoncms_apikey") || key.equals("emoncms_usessl"))
-        {
+    public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, @Nullable String key) {
+        if ("emoncms_url".equals(key) || "emoncms_apikey".equals(key) || "emoncms_usessl".equals(key)) {
             loadValues();
             updateFeedList();
         }
@@ -84,71 +91,63 @@ public class MySolarSettingsFragment extends PreferenceFragment implements Share
     }
 
     private void updateFeedList() {
-        if (!emoncmsURL.equals("") && !emoncmsAPIKEY.equals(""))
+        if (!emoncmsURL.isEmpty() && !emoncmsAPIKEY.isEmpty()) {
             mHandler.post(mRunnable);
+        }
     }
 
-    private Runnable mRunnable = new Runnable()
-    {
-
+    private final Runnable mRunnable = new Runnable() {
         @Override
-        public void run()
-        {
+        public void run() {
+            if (!isAdded()) {
+                return;
+            }
             String url = String.format("%s%s/feed/list.json?apikey=%s", emoncmsProtocol, emoncmsURL, emoncmsAPIKEY);
 
-            JsonArrayRequest jsArrayRequest = new JsonArrayRequest
-                    (url, new Response.Listener<JSONArray>()
-                    {
-                        @Override
-                        public void onResponse(JSONArray response)
-                        {
-                            CharSequence entries[] = new String[response.length()];
-                            CharSequence entryValues[] = new String[response.length()];
-                            for (int i = 0; i < response.length(); i++)
-                            {
-                                JSONObject row;
-                                try
-                                {
-                                    row = response.getJSONObject(i);
+            JsonArrayRequest jsArrayRequest = new JsonArrayRequest(
+                    url,
+                    response -> {
+                        if (!isAdded() || powerFeedPreference == null) {
+                            return;
+                        }
+                        CharSequence[] entries = new String[response.length()];
+                        CharSequence[] entryValues = new String[response.length()];
+                        for (int i = 0; i < response.length(); i++) {
+                            JSONObject row;
+                            try {
+                                row = response.getJSONObject(i);
 
-                                    String id = row.getString("id");
-                                    String name = row.getString("name");
-                                    entries[i] = name;
-                                    entryValues[i] = id;
-                                }
-                                catch (JSONException e)
-                                {
-                                    e.printStackTrace();
-                                }
-                            }
-                            if (entries.length > 0 && entryValues.length > 0)
-                            {
-                                powerFeedPreference.setEntries(entries);
-                                powerFeedPreference.setEntryValues(entryValues);
-                                powerFeedPreference.setEnabled(true);
-                                //kWhFeedPreference.setEntries(entries);
-                                //kWhFeedPreference.setEntryValues(entryValues);
-                                //kWhFeedPreference.setEnabled(true);
+                                String id = row.getString("id");
+                                String name = row.getString("name");
+                                entries[i] = name;
+                                entryValues[i] = id;
+                            } catch (JSONException e) {
+                                e.printStackTrace();
                             }
                         }
-                    }, new Response.ErrorListener()
-                    {
-                        @Override
-                        public void onErrorResponse(VolleyError error)
-                        {
+                        if (entries.length > 0 && entryValues.length > 0) {
+                            powerFeedPreference.setEntries(entries);
+                            powerFeedPreference.setEntryValues(entryValues);
+                            powerFeedPreference.setEnabled(true);
+                        }
+                    },
+                    error -> {
+                        if (!isAdded()) {
+                            return;
+                        }
+                        if (powerFeedPreference != null) {
                             powerFeedPreference.setEnabled(false);
-                            //kWhFeedPreference.setEnabled(false);
-
-                            new AlertDialog.Builder(getActivity())
-                                    .setTitle(R.string.error)
-                                    .setMessage(R.string.feed_download_error_message)
-                                    .setPositiveButton(android.R.string.ok, null)
-                                    .setIcon(android.R.drawable.ic_dialog_alert)
-                                    .show();
                         }
+
+                        new AlertDialog.Builder(requireContext())
+                                .setTitle(R.string.error)
+                                .setMessage(R.string.feed_download_error_message)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .setIcon(android.R.drawable.ic_dialog_alert)
+                                .show();
                     });
             jsArrayRequest.setTag(TAG);
-            HTTPClient.getInstance(getActivity()).addToRequestQueue(jsArrayRequest);
+            HTTPClient.getInstance(requireContext()).addToRequestQueue(jsArrayRequest);
         }
     };
 }

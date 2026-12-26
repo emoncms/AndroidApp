@@ -1,16 +1,15 @@
 package org.emoncms.myapps.chart;
 
 import android.content.Context;
-import android.support.v4.content.ContextCompat;
+
+import androidx.core.content.ContextCompat;
 
 import com.github.mikephil.charting.charts.BarChart;
 import com.github.mikephil.charting.components.XAxis;
 import com.github.mikephil.charting.data.BarData;
 import com.github.mikephil.charting.data.BarDataSet;
 import com.github.mikephil.charting.data.BarEntry;
-import com.github.mikephil.charting.data.Entry;
-import com.github.mikephil.charting.formatter.IValueFormatter;
-import com.github.mikephil.charting.utils.ViewPortHandler;
+import com.github.mikephil.charting.formatter.ValueFormatter;
 
 import org.emoncms.myapps.R;
 
@@ -23,14 +22,14 @@ import java.util.List;
  */
 public class DailyBarChart {
 
-    private BarChart barChart;
+    private final BarChart barChart;
     private final Context context;
 
     private ArrayList<String> chartLabels;
-    private List<Double> chartValues;
+    private final List<Double> chartValues;
     private int[] chartBarColours;
 
-    private BarData barData;
+    private final BarData barData;
 
     private boolean showCost;
     private double powerCost = 0;
@@ -81,34 +80,29 @@ public class DailyBarChart {
             int tooMany = chartLabels.size() - daysToDisplay + 1;
             if (tooMany < 0) tooMany = 0;
 
-            for (int i = 0; i < tooMany; i++) {
+            for (int i = 0; i < tooMany && !savedChartLabels.isEmpty(); i++) {
                 savedChartLabels.remove(0);
             }
 
-
             chartLabels = savedChartLabels;
 
-            for (int i = tooMany; i < chartLabels.size(); i++) {
+            for (int i = tooMany; i < chartLabels.size() && i < savedChartValues.length; i++) {
                 chartValues.add(savedChartValues[i]);
             }
         }
 
-
         setBarColours(colours);
-
         refreshChart(0);
     }
 
     private boolean validNonNullSavedData(List<String> savedChartLabels, double[] savedChartValues) {
         return (savedChartLabels != null && savedChartValues != null
-                && savedChartLabels.size() > 0
+                && !savedChartLabels.isEmpty()
                 && savedChartLabels.size() == savedChartValues.length);
     }
 
     /**
      * Adds a point at the end of the data set
-     * @param label
-     * @param data
      */
     public void addData(String label, double data) {
         chartLabels.add(label);
@@ -120,32 +114,33 @@ public class DailyBarChart {
     }
 
     public void refreshChart(int start) {
-
         BarDataSet dataSet = (BarDataSet) barData.getDataSetByLabel("kWh", true);
+        if (dataSet == null) {
+            return;
+        }
         dataSet.clear();
-        if (chartBarColours != null) {
+        if (chartBarColours != null && chartBarColours.length > 0) {
             dataSet.setColors(chartBarColours);
         }
 
-        for (int i = start; i < chartLabels.size(); i++) {
+        for (int i = start; i < chartLabels.size() && i < chartValues.size(); i++) {
             barData.addEntry(new BarEntry(i, chartValues.get(i).floatValue()), 0);
         }
         XAxis xAxis2 = barChart.getXAxis();
         xAxis2.setValueFormatter(new LabelAxisFormatter(chartLabels));
         barChart.getXAxis().setLabelCount(chartLabels.size());
         notifyDataChanged();
-
     }
 
     private void notifyDataChanged() {
         BarDataSet dataSet = (BarDataSet) barData.getDataSetByLabel("kWh", true);
-        dataSet.notifyDataSetChanged();
+        if (dataSet != null) {
+            dataSet.notifyDataSetChanged();
+        }
         barData.notifyDataChanged();
         barChart.notifyDataSetChanged();
         barChart.invalidate();
     }
-
-
 
     private void setFormatting() {
         barChart.setDrawGridBackground(false);
@@ -169,20 +164,20 @@ public class DailyBarChart {
 
     private BarData createDataSet() {
         ArrayList<BarEntry> entries = new ArrayList<>();
-        BarData chart2_bardata = new BarData();
-        BarDataSet chart2_dataset = new BarDataSet(entries, "kWh");
-        chart2_dataset.setColor(ContextCompat.getColor(context, R.color.colorAccent));
-        chart2_dataset.setValueTextColor(ContextCompat.getColor(context, R.color.lightGrey));
-        chart2_dataset.setValueTextSize(context.getResources().getInteger(R.integer.chartValueTextSize));
-        chart2_dataset.setValueFormatter(new Chart2ValueFormatter());
-        chart2_bardata.addDataSet(chart2_dataset);
-        barChart.setData(chart2_bardata);
-        return chart2_bardata;
+        BarData chart2BarData = new BarData();
+        BarDataSet chart2DataSet = new BarDataSet(entries, "kWh");
+        chart2DataSet.setColor(ContextCompat.getColor(context, R.color.colorAccent));
+        chart2DataSet.setValueTextColor(ContextCompat.getColor(context, R.color.lightGrey));
+        chart2DataSet.setValueTextSize(context.getResources().getInteger(R.integer.chartValueTextSize));
+        chart2DataSet.setValueFormatter(new Chart2ValueFormatter());
+        chart2BarData.addDataSet(chart2DataSet);
+        barChart.setData(chart2BarData);
+        return chart2BarData;
     }
 
-    public class Chart2ValueFormatter implements IValueFormatter {
+    public class Chart2ValueFormatter extends ValueFormatter {
 
-        private DecimalFormat mFormat;
+        private final DecimalFormat mFormat;
 
         public Chart2ValueFormatter() {
             mFormat = new DecimalFormat("###,###,##0.0"); // use one decimal
@@ -190,14 +185,11 @@ public class DailyBarChart {
         }
 
         @Override
-        public String getFormattedValue(float value, Entry entry, int dataSetIndex, ViewPortHandler viewPortHandler) {
-
-            if (showCost)
-                value = value * (float)powerCost;
-
+        public String getFormattedValue(float value) {
+            if (showCost) {
+                value = value * (float) powerCost;
+            }
             return mFormat.format(value);
         }
     }
-
-
 }

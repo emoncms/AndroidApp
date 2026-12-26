@@ -13,6 +13,8 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.Locale;
+
 /**
  * FeedLoader gets feedids for default feednames if a specific id not specified in preferences.
  * Then it calls loadPower
@@ -34,7 +36,7 @@ public class FeedDataLoader implements Runnable {
 
     @Override
     public void run() {
-        String url = String.format(context.getResources().getConfiguration().locale, FEED_URL, myElectricDataManager.getEmonCmsUrl(), myElectricDataManager.getEmoncmsApikey());
+        String url = String.format(Locale.US, FEED_URL, myElectricDataManager.getEmonCmsUrl(), myElectricDataManager.getEmoncmsApikey());
         Log.i("EMONCMS:URL", "mGetFeedsRunner:" + url);
 
         JsonArrayRequest jsArrayRequest = new JsonArrayRequest

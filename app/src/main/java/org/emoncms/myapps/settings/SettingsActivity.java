@@ -1,25 +1,19 @@
 package org.emoncms.myapps.settings;
 
-import android.app.Fragment;
 import android.content.Intent;
-import android.content.SharedPreferences;
-import android.graphics.Color;
 import android.os.Bundle;
-import android.preference.PreferenceManager;
-import android.support.design.widget.Snackbar;
-import android.support.v7.app.ActionBar;
-import android.support.v7.widget.Toolbar;
 import android.util.Log;
 import android.view.MenuItem;
-import android.view.View;
 import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.ActionBar;
+import androidx.appcompat.widget.Toolbar;
+import androidx.fragment.app.Fragment;
 
 import org.emoncms.myapps.BaseActivity;
 import org.emoncms.myapps.EmonApplication;
 import org.emoncms.myapps.R;
-
-import java.util.UUID;
-
 
 /**
  * Activity to handle settings
@@ -33,12 +27,12 @@ public class SettingsActivity extends BaseActivity {
         setUpToolbar();
         setUpFragments();
         setUpAddNewAccount();
-
     }
 
     private void setUpToolbar() {
-        Toolbar  toolbar = (Toolbar) findViewById(R.id.main_toolbar);
+        Toolbar toolbar = findViewById(R.id.main_toolbar);
         setSupportActionBar(toolbar);
+        applySystemBarInsets(findViewById(R.id.root_container), toolbar);
 
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
@@ -50,60 +44,41 @@ public class SettingsActivity extends BaseActivity {
     private void setUpFragments() {
         String fragmentTag = getResources().getString(R.string.tag_settings_fragment);
         String accountsTag = getResources().getString(R.string.tag_accounts_fragment);
-        Fragment fragAccounts = getFragmentManager().findFragmentByTag(accountsTag);
+        Fragment fragAccounts = getSupportFragmentManager().findFragmentByTag(accountsTag);
         if (fragAccounts == null) {
             fragAccounts = new AccountListFragment();
         }
 
-        Fragment frag = getFragmentManager().findFragmentByTag(fragmentTag);
+        Fragment frag = getSupportFragmentManager().findFragmentByTag(fragmentTag);
         if (frag == null) {
             frag = new AppSettingsFragment();
         }
-        getFragmentManager().beginTransaction()
+        getSupportFragmentManager().beginTransaction()
                 .replace(R.id.accounts, fragAccounts, accountsTag)
-                .commit();
-        getFragmentManager().beginTransaction()
                 .replace(R.id.prefs, frag, fragmentTag)
                 .commit();
     }
 
     private void setUpAddNewAccount() {
-        TextView addAccount = (TextView) findViewById(R.id.add_account);
-
-        addAccount.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                addNewAccount();
-            }
-        });
-
+        TextView addAccount = findViewById(R.id.add_account);
+        addAccount.setOnClickListener(v -> addNewAccount());
     }
 
     private void addNewAccount() {
-        SharedPreferences sharedPrefs = PreferenceManager.getDefaultSharedPreferences(this);
+        String newAccountId = EmonApplication.get().addAccount();
+        Log.d("Settings", "Opening New account " + newAccountId);
 
-        String newAccountId =  EmonApplication.get().addAccount();
-
-        Log.d("Settings","Opening New account " + newAccountId);
-
-        Intent intent = new Intent(this,AccountSettingsActivity.class);
+        Intent intent = new Intent(this, AccountSettingsActivity.class);
         intent.putExtra("account", newAccountId);
         startActivity(intent);
     }
 
     @Override
-    protected void onSaveInstanceState(Bundle outState) {
-        super.onSaveInstanceState(outState);
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        switch (item.getItemId()) {
-            case android.R.id.home:
-                onBackPressed();
-                return true;
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        if (item.getItemId() == android.R.id.home) {
+            getOnBackPressedDispatcher().onBackPressed();
+            return true;
         }
-        return( super.onOptionsItemSelected(item));
+        return super.onOptionsItemSelected(item);
     }
-
 }

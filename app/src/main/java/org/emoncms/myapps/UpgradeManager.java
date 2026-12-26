@@ -3,7 +3,8 @@ package org.emoncms.myapps;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
-import android.preference.PreferenceManager;
+
+import androidx.preference.PreferenceManager;
 
 import org.emoncms.myapps.myelectric.MyElectricSettings;
 

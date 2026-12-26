@@ -3,8 +3,9 @@ package org.emoncms.myapps;
 import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.preference.PreferenceManager;
 import android.util.Log;
+
+import androidx.preference.PreferenceManager;
 
 import org.emoncms.myapps.db.EmonDatabaseHelper;
 import org.emoncms.myapps.myelectric.MyElectricSettings;

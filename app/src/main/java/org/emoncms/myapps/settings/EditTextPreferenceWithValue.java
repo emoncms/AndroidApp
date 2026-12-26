@@ -1,49 +1,48 @@
 package org.emoncms.myapps.settings;
 
 import android.content.Context;
-import android.preference.EditTextPreference;
 import android.util.AttributeSet;
-import android.view.View;
 import android.widget.TextView;
 
-import org.emoncms.myapps.R;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.preference.EditTextPreference;
+import androidx.preference.PreferenceViewHolder;
 
+import org.emoncms.myapps.R;
 
 /**
  * Created by tamsin on 07/09/16.
  */
 public class EditTextPreferenceWithValue extends EditTextPreference {
-    private TextView textValue;
 
-    public EditTextPreferenceWithValue(Context context) {
+    public EditTextPreferenceWithValue(@NonNull Context context) {
         super(context);
         setLayoutResource(R.layout.preference_with_value);
     }
 
-    public EditTextPreferenceWithValue(Context context, AttributeSet attrs) {
+    public EditTextPreferenceWithValue(@NonNull Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
         setLayoutResource(R.layout.preference_with_value);
     }
 
-    public EditTextPreferenceWithValue(Context context, AttributeSet attrs, int defStyle) {
-        super(context, attrs, defStyle);
+    public EditTextPreferenceWithValue(@NonNull Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
+        super(context, attrs, defStyleAttr);
         setLayoutResource(R.layout.preference_with_value);
     }
 
     @Override
-    protected void onBindView(View view) {
-        super.onBindView(view);
-        textValue = (TextView) view.findViewById(R.id.pref_value);
+    public void onBindViewHolder(@NonNull PreferenceViewHolder holder) {
+        super.onBindViewHolder(holder);
+        TextView textValue = (TextView) holder.findViewById(R.id.pref_value);
         if (textValue != null) {
             textValue.setText(getText());
         }
     }
 
     @Override
-    public void setText(String text) {
+    public void setText(@Nullable String text) {
         super.setText(text);
-        if (textValue != null) {
-            textValue.setText(getText());
-        }
+        notifyChanged();
     }
 }

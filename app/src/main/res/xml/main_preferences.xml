@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <PreferenceCategory android:title="@string/settings_title_app_settings">
+    <PreferenceCategory
+        android:title="@string/settings_title_app_settings"
+        app:iconSpaceReserved="false">
 
         <CheckBoxPreference
             android:defaultValue="false"
             android:key="keep_screen_on"
             android:summary="@string/settings_summary_keep_screen_on"
-            android:title="@string/settings_title_keep_screen_on" />
+            android:title="@string/settings_title_keep_screen_on"
+            app:iconSpaceReserved="false" />
 
         <ListPreference
             android:entries="@array/language_text"
@@ -15,9 +19,13 @@
             android:key="language"
             android:summary="@string/settings_summary_language"
             android:title="@string/settings_title_language"
-            android:defaultValue="language"/>
+            android:defaultValue="language"
+            app:iconSpaceReserved="false" />
     </PreferenceCategory>
-    <PreferenceCategory android:title="@string/settings_title_app_information"  android:key="appinfo">
+    <PreferenceCategory
+        android:title="@string/settings_title_app_information"
+        android:key="appinfo"
+        app:iconSpaceReserved="false">
 
     </PreferenceCategory>
 
