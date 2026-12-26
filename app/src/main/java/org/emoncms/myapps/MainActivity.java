@@ -157,13 +157,14 @@ public class MainActivity extends BaseActivity implements AccountListChangeListe
                     toolbarPadBottom);
             v.setPadding(0, 0, 0, bars.bottom);
 
-            boolean barsVisible = windowInsets.isVisible(WindowInsetsCompat.Type.systemBars());
-            if (barsVisible != systemBarsCurrentlyVisible) {
-                systemBarsCurrentlyVisible = barsVisible;
-                onSystemBarsVisibilityChanged(barsVisible);
+            boolean statusBarsVisible = windowInsets.isVisible(WindowInsetsCompat.Type.statusBars());
+            if (statusBarsVisible != systemBarsCurrentlyVisible) {
+                systemBarsCurrentlyVisible = statusBarsVisible;
+                onSystemBarsVisibilityChanged(statusBarsVisible);
             }
             return windowInsets;
         });
+        ViewCompat.requestApplyInsets(mainContent);
 
         View drawerContainer = findViewById(R.id.drawer);
         if (drawerContainer != null) {
@@ -460,12 +461,12 @@ public class MainActivity extends BaseActivity implements AccountListChangeListe
             return;
         }
 
-        if (barsVisible) {
+        if (barsVisible || !fullScreenRequested) {
             if (!ab.isShowing()) {
                 mToolbar.startAnimation(AnimationUtils.loadAnimation(MainActivity.this, R.anim.slide_down));
                 ab.show();
             }
-            if (fullScreenRequested) {
+            if (fullScreenRequested && barsVisible) {
                 mFullscreenHandler.removeCallbacks(mSetFullScreenRunner);
                 mFullscreenHandler.postDelayed(mSetFullScreenRunner, 5000);
             }
