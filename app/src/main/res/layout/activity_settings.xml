@@ -1,4 +1,5 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical">
@@ -7,15 +8,13 @@
         android:id="@+id/main_toolbar"
         layout="@layout/main_toolbar"/>
 
-
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/settings_title_accounts"
+        android:layout_marginStart="18dip"
         android:layout_marginLeft="18dip"
-        style="@style/PrefHeader"
-        />
-
+        style="@style/PrefHeader" />
 
     <FrameLayout
         android:id="@+id/accounts"
@@ -27,17 +26,15 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/settings_title_add_account"
+        android:layout_marginStart="18dip"
         android:layout_marginLeft="18dip"
         android:paddingTop="10dip"
-        android:paddingBottom="10dip"
-        />
+        android:paddingBottom="10dip" />
 
     <FrameLayout
         android:id="@+id/prefs"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content" />
-
+        android:layout_height="0dp"
+        android:layout_weight="1" />
 
 </LinearLayout>
-
-

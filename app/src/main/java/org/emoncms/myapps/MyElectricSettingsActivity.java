@@ -1,19 +1,16 @@
 package org.emoncms.myapps;
 
-
-import android.app.Fragment;
-import android.content.Context;
-import android.content.DialogInterface;
-import android.content.SharedPreferences;
 import android.os.Bundle;
-
-import android.support.v7.app.ActionBar;
-import android.support.v7.app.AlertDialog;
-import android.support.v7.widget.Toolbar;
 import android.view.Menu;
 import android.view.MenuItem;
 
-import org.emoncms.myapps.db.EmonDatabaseHelper;
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.ActionBar;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.Toolbar;
+import androidx.core.content.IntentCompat;
+import androidx.fragment.app.Fragment;
+
 import org.emoncms.myapps.myelectric.MyElectricSettings;
 
 /**
@@ -28,11 +25,13 @@ public class MyElectricSettingsActivity extends BaseActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        if (getIntent().getExtras() != null && getIntent().getExtras().containsKey("settings")) {
-            settings = getIntent().getExtras().getParcelable("settings");
+        MyElectricSettings passedSettings = IntentCompat.getParcelableExtra(
+                getIntent(), "settings", MyElectricSettings.class);
+        if (passedSettings != null) {
+            settings = passedSettings;
         } else {
             String defaultName = getResources().getString(R.string.settings_title_page_name_default);
-            settings = new MyElectricSettings(0,defaultName,-1,-1,"1", "0","£","");
+            settings = new MyElectricSettings(0, defaultName, -1, -1, "1", "0", "£", "");
         }
 
         setContentView(R.layout.activity_ms_settings);
@@ -41,8 +40,9 @@ public class MyElectricSettingsActivity extends BaseActivity {
     }
 
     private void setUpToolbar() {
-        Toolbar  toolbar = (Toolbar) findViewById(R.id.main_toolbar);
+        Toolbar toolbar = findViewById(R.id.main_toolbar);
         setSupportActionBar(toolbar);
+        applySystemBarInsets(findViewById(R.id.root_container), toolbar);
 
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
@@ -60,53 +60,43 @@ public class MyElectricSettingsActivity extends BaseActivity {
     private void setUpFragments() {
         String fragmentTag = getResources().getString(R.string.tag_settings_fragment);
 
-        Fragment frag = getFragmentManager().findFragmentByTag(fragmentTag + settings.getId());
+        Fragment frag = getSupportFragmentManager().findFragmentByTag(fragmentTag + settings.getId());
         if (frag == null) {
             frag = new MyElectricSettingsFragment();
             Bundle bundle = new Bundle();
-            bundle.putParcelable("settings",settings);
+            bundle.putParcelable("settings", settings);
             frag.setArguments(bundle);
         }
 
-        getFragmentManager().beginTransaction()
+        getSupportFragmentManager().beginTransaction()
                 .replace(R.id.prefs, frag, fragmentTag)
                 .commit();
     }
 
     @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        switch (item.getItemId()) {
-            case R.id.action_delete_page:
-                deletePage();
-                return true;
-
-            case android.R.id.home:
-                onBackPressed();
-                return true;
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        int itemId = item.getItemId();
+        if (itemId == R.id.action_delete_page) {
+            deletePage();
+            return true;
+        } else if (itemId == android.R.id.home) {
+            getOnBackPressedDispatcher().onBackPressed();
+            return true;
         }
-        return( super.onOptionsItemSelected(item));
+        return super.onOptionsItemSelected(item);
     }
 
     private void deletePage() {
-        AlertDialog.Builder builder =
-                new AlertDialog.Builder(this);
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
 
         builder.setTitle(R.string.settings_title_delete_page);
         builder.setMessage(R.string.settings_confirm_delete_page);
-        builder.setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialogInterface, int i) {
-                EmonApplication.get().removePage(settings);
-                settings.setDeleted();
-                onBackPressed();
-            }
+        builder.setPositiveButton(R.string.ok, (dialogInterface, i) -> {
+            EmonApplication.get().removePage(settings);
+            settings.setDeleted();
+            getOnBackPressedDispatcher().onBackPressed();
         });
         builder.setNegativeButton(R.string.cancel, null);
         builder.show();
-
-
     }
-
-
-
 }

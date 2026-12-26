@@ -1,28 +1,23 @@
 package org.emoncms.myapps.chart;
 
-import com.github.mikephil.charting.components.AxisBase;
-import com.github.mikephil.charting.formatter.IAxisValueFormatter;
+import com.github.mikephil.charting.formatter.ValueFormatter;
 
-import java.text.DateFormat;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Locale;
 
+public class LabelAxisFormatter extends ValueFormatter {
 
-public class LabelAxisFormatter implements IAxisValueFormatter {
-
-    private ArrayList<String> labels;
+    private final ArrayList<String> labels;
 
     public LabelAxisFormatter(ArrayList<String> labels) {
         this.labels = labels;
     }
 
     @Override
-    public String getFormattedValue(float value, AxisBase axis) {
-        if ((int)value >= labels.size()) {
+    public String getFormattedValue(float value) {
+        int index = (int) value;
+        if (index < 0 || index >= labels.size()) {
             return "";
         }
-        return labels.get((int) value);
+        return labels.get(index);
     }
 }

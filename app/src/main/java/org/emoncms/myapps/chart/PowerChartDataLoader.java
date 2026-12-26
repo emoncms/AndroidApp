@@ -1,8 +1,6 @@
 package org.emoncms.myapps.chart;
 
 import android.content.Context;
-import android.os.Handler;
-import android.support.design.widget.Snackbar;
 import android.util.Log;
 
 import com.android.volley.Response;
@@ -15,6 +13,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 
 import java.util.Calendar;
+import java.util.Locale;
 
 /**
  * Runnable which loads data for the PowerChart
@@ -62,7 +61,7 @@ public class PowerChartDataLoader implements Runnable {
         if (lastEntry > startTime)
             startTime = lastEntry;
 
-        String url = String.format(context.getResources().getConfiguration().locale, FEED_URL, myElectricDataManager.getEmonCmsUrl(), myElectricDataManager.getEmoncmsApikey(), wattFeedId, startTime, endTime, interval);
+        String url = String.format(Locale.US, FEED_URL, myElectricDataManager.getEmonCmsUrl(), myElectricDataManager.getEmoncmsApikey(), wattFeedId, startTime, endTime, interval);
         Log.i("EMONCMS:URL", "mGetPowerHistoryRunner:" + url);
         JsonArrayRequest jsArrayRequest = new JsonArrayRequest(url, new Response.Listener<JSONArray>() {
             @Override
