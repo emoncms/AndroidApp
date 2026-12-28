@@ -1,299 +1,248 @@
 package org.emoncms.myapps.barcodescanner;
 
 import android.Manifest;
-import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.app.Dialog;
-import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.content.pm.PackageManager;
-import android.hardware.Camera;
-import android.os.Build;
 import android.os.Bundle;
-import android.support.annotation.NonNull;
-import android.support.design.widget.Snackbar;
-import android.support.v4.app.ActivityCompat;
-import android.support.v7.app.AppCompatActivity;
-import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.View;
-import android.widget.LinearLayout;
 import android.widget.Toast;
 
-import com.google.android.gms.common.ConnectionResult;
-import com.google.android.gms.common.GoogleApiAvailability;
-import com.google.android.gms.common.api.CommonStatusCodes;
-import com.google.android.gms.vision.MultiProcessor;
-import com.google.android.gms.vision.barcode.Barcode;
-import com.google.android.gms.vision.barcode.BarcodeDetector;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
+import androidx.camera.core.CameraSelector;
+import androidx.camera.core.ImageAnalysis;
+import androidx.camera.core.ImageProxy;
+import androidx.camera.core.Preview;
+import androidx.camera.lifecycle.ProcessCameraProvider;
+import androidx.camera.view.PreviewView;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import com.google.android.material.snackbar.Snackbar;
+import com.google.common.util.concurrent.ListenableFuture;
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
+import com.google.zxing.MultiFormatReader;
+import com.google.zxing.NotFoundException;
+import com.google.zxing.PlanarYUVLuminanceSource;
+import com.google.zxing.Result;
+import com.google.zxing.common.HybridBinarizer;
 
 import org.emoncms.myapps.BaseActivity;
-import org.emoncms.myapps.barcodescanner.camera.CameraSource;
-import org.emoncms.myapps.barcodescanner.camera.CameraSourcePreview;
 import org.emoncms.myapps.R;
 
-import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Activity for the multi-tracker app.  This app detects barcodes and displays the value with the
- * rear facing camera. During detection overlay graphics are drawn to indicate the position,
- * size, and ID of each barcode.
+ * Activity that scans QR codes using CameraX and ZXing Core without requiring legacy
+ * Play Services Vision or native libraries.
  */
-public final class BarcodeCaptureActivity extends BaseActivity
-{
+public final class BarcodeCaptureActivity extends BaseActivity {
+
     private static final String TAG = "Barcode-reader";
 
-    // intent request code to handle updating play services if needed.
-    private static final int RC_HANDLE_GMS = 9001;
+    public static final String EXTRA_BARCODE_VALUE = "BarcodeValue";
 
-    // permission request codes need to be < 256
-    private static final int RC_HANDLE_CAMERA_PERM = 2;
+    private PreviewView previewView;
+    private View topLayout;
+    private ExecutorService cameraExecutor;
+    private MultiFormatReader barcodeReader;
+    private final AtomicBoolean barcodeFound = new AtomicBoolean(false);
 
-    // constants used to pass extra data in the intent
-    public static final String BarcodeObject = "Barcode";
+    private final ActivityResultLauncher<String> cameraPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
+                if (Boolean.TRUE.equals(isGranted)) {
+                    Log.d(TAG, "Camera permission granted - starting CameraX");
+                    startCamera();
+                } else {
+                    Log.e(TAG, "Camera permission denied");
+                    new AlertDialog.Builder(this)
+                            .setTitle("emoncms Barcode Scanner")
+                            .setMessage(R.string.no_camera_permission)
+                            .setPositiveButton(R.string.ok, (dialog, id) -> finish())
+                            .setOnCancelListener(dialog -> finish())
+                            .show();
+                }
+            });
 
-    private CameraSource mCameraSource;
-    private CameraSourcePreview mPreview;
-    private LinearLayout mGraphicOverlay;
-
-    /**
-     * Initializes the UI and creates the detector pipeline.
-     */
     @Override
-    public void onCreate(Bundle icicle) {
-        super.onCreate(icicle);
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
         setContentView(R.layout.barcode_capture);
 
-        if (Camera.getNumberOfCameras() == 0) {
+        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
             Toast.makeText(this, R.string.no_camera_found, Toast.LENGTH_LONG).show();
             finish();
+            return;
         }
 
-        mPreview = (CameraSourcePreview) findViewById(R.id.preview);
-        mGraphicOverlay = (LinearLayout) findViewById(R.id.topLayout);
+        previewView = findViewById(R.id.previewView);
+        topLayout = findViewById(R.id.topLayout);
 
-        // Check for the camera permission before accessing the camera.  If the
-        // permission is not granted yet, request permission.
-        int rc = ActivityCompat.checkSelfPermission(this, Manifest.permission.CAMERA);
-        if (rc == PackageManager.PERMISSION_GRANTED) {
-            createCameraSource();
+        ViewCompat.setOnApplyWindowInsetsListener(topLayout, (v, windowInsets) -> {
+            Insets bars = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
+
+        cameraExecutor = Executors.newSingleThreadExecutor();
+        barcodeReader = createQrCodeReader();
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) {
+            startCamera();
         } else {
             requestCameraPermission();
         }
     }
 
-    /**
-     * Handles the requesting of the camera permission.  This includes
-     * showing a "Snackbar" message of why the permission is needed then
-     * sending the request.
-     */
+    private MultiFormatReader createQrCodeReader() {
+        MultiFormatReader reader = new MultiFormatReader();
+        Map<DecodeHintType, Object> hints = new EnumMap<>(DecodeHintType.class);
+        hints.put(DecodeHintType.POSSIBLE_FORMATS, Collections.singletonList(BarcodeFormat.QR_CODE));
+        hints.put(DecodeHintType.TRY_HARDER, Boolean.TRUE);
+        reader.setHints(hints);
+        return reader;
+    }
+
     private void requestCameraPermission() {
         Log.w(TAG, "Camera permission is not granted. Requesting permission");
-        final String[] permissions = new String[]{Manifest.permission.CAMERA};
 
-        if (!ActivityCompat.shouldShowRequestPermissionRationale(this,
-                Manifest.permission.CAMERA)) {
-            ActivityCompat.requestPermissions(this, permissions, RC_HANDLE_CAMERA_PERM);
+        if (!ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.CAMERA)) {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
             return;
         }
 
-        final Activity thisActivity = this;
-
-        View.OnClickListener listener = new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                ActivityCompat.requestPermissions(thisActivity, permissions,
-                        RC_HANDLE_CAMERA_PERM);
-            }
-        };
-
-        Snackbar.make(mGraphicOverlay, R.string.permission_camera_rationale,
-                Snackbar.LENGTH_INDEFINITE)
-                .setAction(R.string.ok, listener)
+        Snackbar.make(topLayout, R.string.permission_camera_rationale, Snackbar.LENGTH_INDEFINITE)
+                .setAction(R.string.ok, view -> cameraPermissionLauncher.launch(Manifest.permission.CAMERA))
                 .show();
     }
 
+    private void startCamera() {
+        ListenableFuture<ProcessCameraProvider> cameraProviderFuture =
+                ProcessCameraProvider.getInstance(this);
 
-    /**
-     * Creates and starts the camera.  Note that this uses a higher resolution in comparison
-     * to other detection examples to enable the barcode detector to detect small barcodes
-     * at long distances.
-     *
-     * Suppressing InlinedApi since there is a check that the minimum version is met before using
-     * the constant.
-     */
-    @SuppressLint("InlinedApi")
-    private void createCameraSource() { //boolean autoFocus, boolean useFlash) {
-        Context context = getApplicationContext();
+        cameraProviderFuture.addListener(() -> {
+            try {
+                ProcessCameraProvider cameraProvider = cameraProviderFuture.get();
+                bindCameraUseCases(cameraProvider);
+            } catch (ExecutionException | InterruptedException e) {
+                Log.e(TAG, "Unable to start camera provider.", e);
+                Toast.makeText(this, R.string.no_camera_found, Toast.LENGTH_LONG).show();
+                finish();
+            }
+        }, ContextCompat.getMainExecutor(this));
 
-        BarcodeDetector barcodeDetector = new BarcodeDetector.Builder(context).build();
-        BarcodeTrackerFactory barcodeFactory = new BarcodeTrackerFactory(new BarcodeGraphicTracker.Callback() {
-            @Override
-            public void onFound(Barcode barcode) {
-                if (barcode != null) {
-                    Intent data = new Intent();
-                    data.putExtra(BarcodeObject, barcode);
-                    setResult(CommonStatusCodes.SUCCESS, data);
-                    finish();
+        Snackbar.make(topLayout, R.string.barcode_scan_instructions, Snackbar.LENGTH_INDEFINITE)
+                .setAction(R.string.ok, v -> {})
+                .show();
+    }
+
+    private void bindCameraUseCases(@NonNull ProcessCameraProvider cameraProvider) {
+        Preview preview = new Preview.Builder().build();
+        preview.setSurfaceProvider(previewView.getSurfaceProvider());
+
+        ImageAnalysis imageAnalysis = new ImageAnalysis.Builder()
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .build();
+
+        imageAnalysis.setAnalyzer(cameraExecutor, this::analyzeImage);
+
+        try {
+            CameraSelector cameraSelector = cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+                    ? CameraSelector.DEFAULT_BACK_CAMERA
+                    : CameraSelector.DEFAULT_FRONT_CAMERA;
+            cameraProvider.unbindAll();
+            cameraProvider.bindToLifecycle(this, cameraSelector, preview, imageAnalysis);
+        } catch (Exception e) {
+            Log.e(TAG, "Camera binding failed.", e);
+            Toast.makeText(this, R.string.no_camera_found, Toast.LENGTH_LONG).show();
+            finish();
+        }
+    }
+
+    private void analyzeImage(@NonNull ImageProxy imageProxy) {
+        try {
+            if (barcodeFound.get()) {
+                return;
+            }
+            ImageProxy.PlaneProxy[] planes = imageProxy.getPlanes();
+            if (planes.length == 0) {
+                return;
+            }
+
+            ImageProxy.PlaneProxy yPlane = planes[0];
+            ByteBuffer buffer = yPlane.getBuffer();
+            byte[] yBytes = new byte[buffer.remaining()];
+            buffer.get(yBytes);
+
+            int width = imageProxy.getWidth();
+            int height = imageProxy.getHeight();
+            int rowStride = yPlane.getRowStride();
+
+            // Copy row-by-row if rowStride != width so PlanarYUVLuminanceSource receives exact dimensions
+            byte[] luminanceData;
+            if (rowStride == width) {
+                luminanceData = yBytes;
+            } else {
+                luminanceData = new byte[width * height];
+                int destOffset = 0;
+                for (int row = 0; row < height; row++) {
+                    int srcOffset = row * rowStride;
+                    int copyLen = Math.min(width, yBytes.length - srcOffset);
+                    if (copyLen <= 0) {
+                        break;
+                    }
+                    System.arraycopy(yBytes, srcOffset, luminanceData, destOffset, copyLen);
+                    destOffset += width;
                 }
             }
-        });
-        barcodeDetector.setProcessor(
-                new MultiProcessor.Builder<>(barcodeFactory).build());
 
-        if (!barcodeDetector.isOperational()) {
-            // Note: The first time that an app using the barcode or face API is installed on a
-            // device, GMS will download a native libraries to the device in order to do detection.
-            // Usually this completes before the app is run for the first time.  But if that
-            // download has not yet completed, then the above call will not detect any barcodes
-            // and/or faces.
-            //
-            // isOperational() can be used to check if the required native libraries are currently
-            // available.  The detectors will automatically become operational once the library
-            // downloads complete on device.
-            Log.w(TAG, "Detector dependencies are not yet available.");
+            PlanarYUVLuminanceSource source = new PlanarYUVLuminanceSource(
+                    luminanceData, width, height, 0, 0, width, height, false);
+            BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(source));
 
-            // Check for low storage.  If there is low storage, the native library will not be
-            // downloaded, so detection will not become operational.
-            IntentFilter lowstorageFilter = new IntentFilter(Intent.ACTION_DEVICE_STORAGE_LOW);
-            boolean hasLowStorage = registerReceiver(null, lowstorageFilter) != null;
-
-            if (hasLowStorage) {
-                Toast.makeText(this, R.string.low_storage_error, Toast.LENGTH_LONG).show();
-                Log.w(TAG, getString(R.string.low_storage_error));
+            Result result = barcodeReader.decodeWithState(bitmap);
+            if (result != null && result.getText() != null && barcodeFound.compareAndSet(false, true)) {
+                String scannedText = result.getText();
+                runOnUiThread(() -> {
+                    Intent data = new Intent();
+                    data.putExtra(EXTRA_BARCODE_VALUE, scannedText);
+                    setResult(Activity.RESULT_OK, data);
+                    finish();
+                });
             }
-        }
-
-        // Creates and starts the camera.  Note that this uses a higher resolution in comparison
-        // to other detection examples to enable the barcode detector to detect small barcodes
-        // at long distances.
-        DisplayMetrics displayMetrics = getResources().getDisplayMetrics();
-
-        CameraSource.Builder builder = new CameraSource.Builder(getApplicationContext(), barcodeDetector)
-                .setFacing(CameraSource.CAMERA_FACING_BACK)
-                .setRequestedPreviewSize(displayMetrics.widthPixels, displayMetrics.heightPixels)
-                .setRequestedFps(15.0f);
-
-        // make sure that auto focus is an available option
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.ICE_CREAM_SANDWICH) {
-            builder = builder.setFocusMode(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE);
-        }
-
-        mCameraSource = builder
-                .setFlashMode(null).build();
-
-        Snackbar.make(mGraphicOverlay, R.string.barcode_scan_instructions, Snackbar.LENGTH_INDEFINITE)
-                .setAction(R.string.ok, new View.OnClickListener(){
-                    public void onClick(View v) {} }).show();
-    }
-
-    /**
-     * Restarts the camera.
-     */
-    @Override
-    protected void onResume() {
-        super.onResume();
-        startCameraSource();
-    }
-
-    /**
-     * Stops the camera.
-     */
-    @Override
-    protected void onPause() {
-        super.onPause();
-        if (mPreview != null) {
-            mPreview.stop();
+        } catch (NotFoundException ignored) {
+            // No QR code in this frame
+        } catch (Exception e) {
+            Log.d(TAG, "Frame decode error", e);
+        } finally {
+            barcodeReader.reset();
+            imageProxy.close();
         }
     }
 
-    /**
-     * Releases the resources associated with the camera source, the associated detectors, and the
-     * rest of the processing pipeline.
-     */
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        if (mPreview != null) {
-            mPreview.release();
-        }
-    }
-
-    /**
-     * Callback for the result from requesting permissions. This method
-     * is invoked for every call on {@link #requestPermissions(String[], int)}.
-     * <p>
-     * <strong>Note:</strong> It is possible that the permissions request interaction
-     * with the user is interrupted. In this case you will receive empty permissions
-     * and results arrays which should be treated as a cancellation.
-     * </p>
-     *
-     * @param requestCode  The request code passed in {@link #requestPermissions(String[], int)}.
-     * @param permissions  The requested permissions. Never null.
-     * @param grantResults The grant results for the corresponding permissions
-     *                     which is either {@link PackageManager#PERMISSION_GRANTED}
-     *                     or {@link PackageManager#PERMISSION_DENIED}. Never null.
-     * @see #requestPermissions(String[], int)
-     */
-    @Override
-    public void onRequestPermissionsResult(int requestCode,
-                                           @NonNull String[] permissions,
-                                           @NonNull int[] grantResults) {
-        if (requestCode != RC_HANDLE_CAMERA_PERM) {
-            Log.d(TAG, "Got unexpected permission result: " + requestCode);
-            super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-            return;
-        }
-
-        if (grantResults.length != 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            Log.d(TAG, "Camera permission granted - initialize the camera source");
-            // we have permission, so create the camerasource
-            createCameraSource();
-            return;
-        }
-
-        Log.e(TAG, "Permission not granted: results len = " + grantResults.length +
-                " Result code = " + (grantResults.length > 0 ? grantResults[0] : "(empty)"));
-
-        DialogInterface.OnClickListener listener = new DialogInterface.OnClickListener() {
-            public void onClick(DialogInterface dialog, int id) {
-                finish();
-            }
-        };
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("emoncms Barcode Scanner")
-                .setMessage(R.string.no_camera_permission)
-                .setPositiveButton(R.string.ok, listener)
-                .show();
-    }
-
-    /**
-     * Starts or restarts the camera source, if it exists.  If the camera source doesn't exist yet
-     * (e.g., because onResume was called before the camera source was created), this will be called
-     * again when the camera source is created.
-     */
-    private void startCameraSource() throws SecurityException {
-        // check that the device has play services available.
-        int code = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(
-                getApplicationContext());
-        if (code != ConnectionResult.SUCCESS) {
-            Dialog dlg =
-                    GoogleApiAvailability.getInstance().getErrorDialog(this, code, RC_HANDLE_GMS);
-            dlg.show();
-        }
-
-        if (mCameraSource != null) {
-            try {
-                mPreview.start(mCameraSource);
-            } catch (IOException e) {
-                Log.e(TAG, "Unable to start camera source.", e);
-                mCameraSource.release();
-                mCameraSource = null;
-            }
+        if (cameraExecutor != null) {
+            cameraExecutor.shutdown();
         }
     }
 }

@@ -1,21 +1,21 @@
 package org.emoncms.myapps.settings;
 
-import android.app.Fragment;
-import android.app.FragmentTransaction;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.support.v7.app.ActionBar;
-import android.support.v7.app.AlertDialog;
-import android.support.v7.widget.Toolbar;
 import android.view.Menu;
 import android.view.MenuItem;
+
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.ActionBar;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.Toolbar;
+import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentTransaction;
 
 import org.emoncms.myapps.BaseActivity;
 import org.emoncms.myapps.EmonApplication;
 import org.emoncms.myapps.R;
-
 
 /**
  * Activity to handle settings
@@ -28,11 +28,18 @@ public class AccountSettingsActivity extends BaseActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        account = getIntent().getExtras().getString("account");
+        Bundle extras = getIntent().getExtras();
+        account = extras != null ? extras.getString("account") : null;
+        if (account == null) {
+            finish();
+            return;
+        }
+
         setContentView(R.layout.activity_account_settings);
         setUpToolbar();
-        setUpFragments();
-
+        if (savedInstanceState == null) {
+            setUpFragments();
+        }
     }
 
     @Override
@@ -41,11 +48,10 @@ public class AccountSettingsActivity extends BaseActivity {
         return true;
     }
 
-
-
     private void setUpToolbar() {
-        Toolbar  toolbar = (Toolbar) findViewById(R.id.main_toolbar);
+        Toolbar toolbar = findViewById(R.id.main_toolbar);
         setSupportActionBar(toolbar);
+        applySystemBarInsets(findViewById(R.id.root_container), toolbar);
 
         ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
@@ -55,60 +61,44 @@ public class AccountSettingsActivity extends BaseActivity {
     }
 
     private void setUpFragments() {
-
         String accountsSettingsTag = "account_settings_fragment";
         Fragment fragAccounts = new AccountSettingsFragment();
 
-
-        //pass this on as contains accountId
+        // Pass this on as it contains accountId
         fragAccounts.setArguments(getIntent().getExtras());
 
-
-        FragmentTransaction transaction = getFragmentManager().beginTransaction();
+        FragmentTransaction transaction = getSupportFragmentManager().beginTransaction();
         transaction.replace(R.id.prefs, fragAccounts, accountsSettingsTag);
-
         transaction.commit();
-
     }
 
     @Override
-    protected void onSaveInstanceState(Bundle outState) {
-        super.onSaveInstanceState(outState);
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        switch (item.getItemId()) {
-            case R.id.action_delete_account:
-                deleteAccount();
-                return true;
-            case android.R.id.home:
-                onBackPressed();
-                return true;
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        int itemId = item.getItemId();
+        if (itemId == R.id.action_delete_account) {
+            deleteAccount();
+            return true;
+        } else if (itemId == android.R.id.home) {
+            getOnBackPressedDispatcher().onBackPressed();
+            return true;
         }
-        return( super.onOptionsItemSelected(item));
+        return super.onOptionsItemSelected(item);
     }
 
     private void deleteAccount() {
-
-        AlertDialog.Builder builder =
-                new AlertDialog.Builder(this);
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
 
         builder.setTitle(R.string.settings_title_delete_account);
         builder.setMessage(R.string.settings_confirm_delete_account);
-        builder.setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
-            @Override
-            public void onClick(DialogInterface dialogInterface, int i) {
-                SharedPreferences settings = getSharedPreferences("emoncms_account_" + account, Context.MODE_PRIVATE);
-                settings.edit().clear().commit();
-                //update main setting
-                EmonApplication.get().removeAccount(account);
-                // go back to the settings page
-                onBackPressed();
-            }
+        builder.setPositiveButton(R.string.ok, (dialogInterface, i) -> {
+            SharedPreferences settings = getSharedPreferences("emoncms_account_" + account, Context.MODE_PRIVATE);
+            settings.edit().clear().apply();
+            // Update main setting
+            EmonApplication.get().removeAccount(account);
+            // Go back to the settings page
+            getOnBackPressedDispatcher().onBackPressed();
         });
         builder.setNegativeButton(R.string.cancel, null);
         builder.show();
     }
-
 }

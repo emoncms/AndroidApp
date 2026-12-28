@@ -1,8 +1,9 @@
 package org.emoncms.myapps.chart;
 
 import android.content.Context;
-import android.support.v4.content.ContextCompat;
 import android.util.Log;
+
+import androidx.core.content.ContextCompat;
 
 import com.android.volley.Response;
 import com.android.volley.VolleyError;
@@ -16,6 +17,7 @@ import org.json.JSONException;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Retrieves data for the DailyUsage chart and updates the chart
@@ -56,7 +58,7 @@ public class UseByDayDataLoader implements Runnable {
         final long chart2EndTime = end * 1000;
         final long chart2StartTime = start * 1000;
 
-        String url = String.format(FEED_URL, myElectricDataManager.getEmonCmsUrl(), myElectricDataManager.getEmoncmsApikey(), kWhFeedId, chart2StartTime, chart2EndTime);
+        String url = String.format(Locale.US, FEED_URL, myElectricDataManager.getEmonCmsUrl(), myElectricDataManager.getEmoncmsApikey(), kWhFeedId, chart2StartTime, chart2EndTime);
         Log.i("EMONCMS:URL", "mDaysofWeekRunner:" + url);
 
         JsonArrayRequest jsArrayRequest = new JsonArrayRequest
